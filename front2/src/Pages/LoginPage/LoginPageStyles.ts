@@ -1,4 +1,3 @@
-
 export const styles = {
 
     PAGE: `flex flex-col w-full min-h-[calc(100vh-4rem)]

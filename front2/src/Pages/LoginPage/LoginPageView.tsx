@@ -3,8 +3,13 @@ import { useForm } from "react-hook-form";
 import { yupResolver } from "@hookform/resolvers/yup"
 import { schemaLogin } from "../../Schemas/LoginSchema"
 import { styles } from "./LoginPageStyles";
+import { LoginPageViewModel } from "./LoginPageViewModel"
 
 export function LoginPageView(){
+
+    const {
+        AutenticarUser,
+    } = LoginPageViewModel()
 
     const {
         register,
@@ -35,7 +40,7 @@ export function LoginPageView(){
 
                         {/* FORMULARIO */}
                         <form   className={styles.FORM} 
-                                onSubmit={handleSubmit()}
+                                onSubmit={handleSubmit(AutenticarUser)}
                         >
                             
                             {/* CAMPO EMAIL */}
