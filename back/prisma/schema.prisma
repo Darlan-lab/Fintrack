@@ -1,7 +1,7 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
 
-// Get a free hosted Postgres database in seconds: `npx create-db`
+// ==========================================
+// GENERATOR E DATABASE
+// ==========================================
 
 generator client {
   provider = "prisma-client"
@@ -12,15 +12,26 @@ datasource db {
   provider = "postgresql"
 }
 
+// ==========================================
+// ENUMS
+// ==========================================
 
 enum TipoConta {
   CORRENTE
   POUPANCA
   INVESTIMENTO
   CARTEIRA
+  CONTA_PAGAMENTO
 }
 
 enum TipoTransacao {
+  RECEITA
+  DESPESA
+  TRANSFERENCIA
+  PAGAMENTO_FATURA
+}
+
+enum TipoCategoria {
   RECEITA
   DESPESA
 }
@@ -31,47 +42,236 @@ enum Autorizacao {
   ADMIN
 }
 
+enum StatusCompra {
+  ATIVA
+  ESTORNADA
+  CANCELADA
+}
+
+enum StatusFatura {
+  ABERTA
+  FECHADA
+  PARCIALMENTE_PAGA
+  PAGA
+  ATRASADA
+}
+
+// ==========================================
+// USER
+// ==========================================
+
 model User {
-  id              Int         @id @default(autoincrement())
-  nome            String 
-  email           String      @unique
-  senhaHash       String   
-  cpf             String      @unique
+  id              String      @id @default(uuid(7)) @db.Uuid
+  nome            String      @db.VarChar(100)
+  email           String      @unique @db.VarChar(150)
+  senhaHash       String
+  cpf             String      @unique @db.Char(11)
+  googleId        String?     @unique
   perfil          Autorizacao @default(USUARIO)
   ativo           Boolean     @default(true)
   dataCriacao     DateTime    @default(now())
   dataAtualizacao DateTime    @updatedAt
 
-  contas Conta[]
+  contas          Conta[]
+  categorias      Categoria[]
+
+  @@map("users")
 }
+
+// ==========================================
+// CONTAS FINANCEIRAS
+// ==========================================
 
 model Conta {
- id               Int      @id @default(autoincrement())
- agencia          String
- conta            String  
- banco            String
- bancoCodigo      Int
- tipo             TipoConta
- saldo            Decimal  @default(0)
- ativo            Boolean  @default(true)
- dataCriacao      DateTime @default(now())
- dataAtualizacao  DateTime @updatedAt
+  id              String    @id @default(uuid(7)) @db.Uuid
+  nome            String    @db.VarChar(100)
+  agencia         String?   @db.VarChar(20)
+  conta           String?   @db.VarChar(30)
+  banco           String?   @db.VarChar(100)
+  bancoCodigo     Int?
+  tipo            TipoConta
+  saldo           Decimal   @default(0) @db.Decimal(15, 2)
+  ativo           Boolean   @default(true)
+  dataCriacao     DateTime  @default(now())
+  dataAtualizacao DateTime  @updatedAt
 
- userID           Int
- user             User @relation(fields: [userID], references: [id])
+  userId          String    @db.Uuid
+  user            User      @relation(fields: [userId], references: [id], onDelete: Restrict)
 
- transacoes       Transacao[]
+  transacoesOrigem  Transacao[] @relation("ContaOrigem")
+  transacoesDestino Transacao[] @relation("ContaDestino")
+  cartoes           CartaoCredito[]
+
+  @@index([userId])
+  @@map("contas")
 }
 
-model Transacao {
-  id                Int           @id @default(autoincrement())
-  descricao         String
-  valor             Decimal
-  tipo              TipoTransacao
-  data              DateTime
-  dataCriacao       DateTime      @default(now())
-  dataAtualizacao   DateTime      @updatedAt
+// ==========================================
+// CATEGORIAS
+// ==========================================
 
-  contaId           Int
-  conta             Conta         @relation(fields: [contaId], references: [id])
+model Categoria {
+  id              String         @id @default(uuid(7)) @db.Uuid
+  nome            String         @db.VarChar(50)
+  tipo            TipoCategoria
+  descricao       String?
+  predefinida     Boolean        @default(false)
+  ativa           Boolean        @default(true)
+  dataCriacao     DateTime       @default(now())
+  dataAtualizacao DateTime       @updatedAt
+
+  userId          String?        @db.Uuid
+  user            User?          @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  transacoes      Transacao[]
+  comprasCartao  CompraCartao[]
+
+  @@unique([userId, nome, tipo])
+  @@index([userId])
+  @@map("categorias")
+}
+
+// ==========================================
+// TRANSACOES
+// ==========================================
+
+model Transacao {
+  id              String         @id @default(uuid(7)) @db.Uuid
+  descricao       String         @db.VarChar(255)
+  valor           Decimal        @db.Decimal(15, 2)
+  tipo            TipoTransacao
+  data            DateTime
+  dataCriacao     DateTime       @default(now())
+  dataAtualizacao DateTime       @updatedAt
+
+  contaOrigemId   String         @db.Uuid
+  contaOrigem     Conta          @relation("ContaOrigem", fields: [contaOrigemId], references: [id], onDelete: Restrict)
+
+  contaDestinoId  String?        @db.Uuid
+  contaDestino    Conta?         @relation("ContaDestino", fields: [contaDestinoId], references: [id], onDelete: Restrict)
+
+  categoriaId     String?        @db.Uuid
+  categoria       Categoria?     @relation(fields: [categoriaId], references: [id], onDelete: Restrict)
+
+  pagamentoFatura PagamentoFatura?
+
+  @@index([contaOrigemId])
+  @@index([contaDestinoId])
+  @@index([categoriaId])
+  @@index([data])
+  @@map("transacoes")
+}
+
+// ==========================================
+// CARTAO DE CREDITO
+// ==========================================
+
+model CartaoCredito {
+  id                  String    @id @default(uuid(7)) @db.Uuid
+  nome                String    @db.VarChar(100)
+  diaFechamento       Int
+  diaVencimento       Int
+  limiteTotal         Decimal   @db.Decimal(15, 2)
+  ativo               Boolean   @default(true)
+  dataCriacao         DateTime  @default(now())
+  dataAtualizacao     DateTime  @updatedAt
+
+  contaVinculadaId    String    @db.Uuid
+  contaVinculada      Conta     @relation(fields: [contaVinculadaId], references: [id], onDelete: Restrict)
+
+  compras             CompraCartao[]
+  faturas             Fatura[]
+
+  @@index([contaVinculadaId])
+  @@map("cartoes_credito")
+}
+
+// ==========================================
+// COMPRAS REALIZADAS NO CARTAO
+// ==========================================
+
+model CompraCartao {
+  id                  String       @id @default(uuid(7)) @db.Uuid
+  descricao           String       @db.VarChar(255)
+  dataCompra          DateTime
+  quantidadeParcelas  Int
+  valorTotal          Decimal      @db.Decimal(15, 2)
+  status              StatusCompra @default(ATIVA)
+  dataCriacao         DateTime     @default(now())
+  dataAtualizacao     DateTime     @updatedAt
+
+  cartaoId            String       @db.Uuid
+  cartao              CartaoCredito @relation(fields: [cartaoId], references: [id], onDelete: Restrict)
+
+  categoriaId         String       @db.Uuid
+  categoria           Categoria    @relation(fields: [categoriaId], references: [id], onDelete: Restrict)
+
+  parcelas            Parcela[]
+
+  @@index([cartaoId])
+  @@index([categoriaId])
+  @@map("compras_cartao")
+}
+
+// ==========================================
+// PARCELAS
+// ==========================================
+
+model Parcela {
+  id              String       @id @default(uuid(7)) @db.Uuid
+  numeroParcela   Int
+  valor           Decimal      @db.Decimal(15, 2)
+
+  compraId        String       @db.Uuid
+  compra          CompraCartao @relation(fields: [compraId], references: [id], onDelete: Restrict)
+
+  faturaId        String       @db.Uuid
+  fatura          Fatura       @relation(fields: [faturaId], references: [id], onDelete: Restrict)
+
+  @@unique([compraId, numeroParcela])
+  @@index([faturaId])
+  @@map("parcelas")
+}
+
+// ==========================================
+// FATURAS
+// ==========================================
+
+model Fatura {
+  id              String       @id @default(uuid(7)) @db.Uuid
+  nome            String?      @db.VarChar(50)
+  mesReferencia   Int
+  anoReferencia   Int
+  dataFechamento  DateTime     @db.Date
+  dataVencimento  DateTime     @db.Date
+  status          StatusFatura @default(ABERTA)
+  dataCriacao     DateTime     @default(now())
+  dataAtualizacao DateTime     @updatedAt
+
+  cartaoId        String       @db.Uuid
+  cartao          CartaoCredito @relation(fields: [cartaoId], references: [id], onDelete: Restrict)
+
+  parcelas        Parcela[]
+  pagamentos      PagamentoFatura[]
+
+  @@unique([cartaoId, mesReferencia, anoReferencia])
+  @@index([cartaoId])
+  @@map("faturas")
+}
+
+// ==========================================
+// PAGAMENTOS DE FATURA
+// ==========================================
+
+model PagamentoFatura {
+  id              String    @id @default(uuid(7)) @db.Uuid
+
+  faturaId        String    @db.Uuid
+  fatura          Fatura    @relation(fields: [faturaId], references: [id], onDelete: Restrict)
+
+  transacaoId     String    @unique @db.Uuid
+  transacao       Transacao @relation(fields: [transacaoId], references: [id], onDelete: Restrict)
+
+  @@index([faturaId])
+  @@map("pagamentos_fatura")
 }
